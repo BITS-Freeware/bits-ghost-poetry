@@ -251,3 +251,70 @@ test("the script defines no globals", () => {
   const added = Object.getOwnPropertyNames(dom.window).filter((name) => !before.has(name));
   assert.deepEqual(added, []);
 });
+
+test("inline code marked language-poem inside prose is left alone", () => {
+  const prose = '<p>Write <code class="language-poem">one</code> in a fence.</p>';
+  const { document } = page(prose);
+  assert.equal(document.querySelector(".gh-content").innerHTML, prose);
+});
+
+test("an empty poem fence keeps its card instead of vanishing", () => {
+  for (const source of ["", "\n", "\n\n   \n"]) {
+    const card = codeCard(source);
+    const { document } = page(card);
+    assert.equal(document.querySelector(".poem"), null, JSON.stringify(source));
+    assert.equal(document.querySelector(".gh-content").innerHTML, card, JSON.stringify(source));
+  }
+});
+
+test("the poem is built as DOM nodes, never parsed from an HTML string", () => {
+  const { SCRIPT } = require("./helpers");
+  assert.doesNotMatch(SCRIPT, /insertAdjacentHTML|innerHTML|outerHTML|document\.write|DOMParser|createContextualFragment/);
+  assert.doesNotMatch(SCRIPT, /setAttribute\(\s*["']style["']/);
+});
+
+test("a failed rewrite leaves the original card in place", () => {
+  const { JSDOM } = require("jsdom");
+  const { SCRIPT } = require("./helpers");
+  const card = codeCard("one");
+  const dom = new JSDOM(`<body><section class="gh-content">${card}</section></body>`, {
+    url: "https://example.com/p/",
+    runScripts: "outside-only",
+  });
+  dom.window.document.querySelector(".gh-content").replaceChild = () => {
+    throw new Error("theme interference");
+  };
+  dom.window.eval(SCRIPT);
+  assert.equal(dom.window.document.querySelector(".gh-content").innerHTML, card);
+});
+
+test("nested post roots are observed once and a late poem is rewritten once", async () => {
+  const { window, document } = page("<p>first</p>");
+  const article = document.querySelector("article");
+  const content = document.querySelector(".gh-content");
+  assert.equal(article.getAttribute("data-bits-poem-observed"), "1");
+  assert.equal(content.hasAttribute("data-bits-poem-observed"), false);
+
+  let replacements = 0;
+  const original = window.Node.prototype.replaceChild;
+  window.Node.prototype.replaceChild = function (...args) {
+    replacements += 1;
+    return original.apply(this, args);
+  };
+  content.insertAdjacentHTML("beforeend", codeCard("late"));
+  await settle();
+  window.Node.prototype.replaceChild = original;
+  assert.equal(replacements, 1);
+  assert.equal(document.querySelectorAll(".poem").length, 1);
+});
+
+test("the attribution is not counted as a stanza when the poem is read again", () => {
+  const { document } = page(codeCard("one\ntwo\n— Anon") + codeCard("three\n— Anon"));
+  assert.deepEqual(
+    poems(document).map((p) => [p.stanzas.length, p.attrib]),
+    [
+      [1, "— Anon"],
+      [1, "— Anon"],
+    ]
+  );
+});

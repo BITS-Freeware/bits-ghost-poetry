@@ -8,7 +8,7 @@ License: [MIT](LICENSE).
 
 ## Status
 
-v1.1. Usable. Authors write a fenced `poem` block; Ghost stores it as a code card; the published page rewrites that card into typeset verse.
+v1.2. Usable. Authors write a fenced `poem` block; Ghost stores it as a code card; the published page rewrites that card into typeset verse.
 
 The editor may still look like a code card. Email rendering is out of scope; readers who care use the canonical URL.
 
@@ -39,7 +39,7 @@ The footer should look like this:
 
 Leave any existing injection in place. Append these blocks; do not replace unrelated CSS or analytics.
 
-If you previously pasted an earlier draft of these files, replace that draft with the current files. v1 flattened two-space indents; v1.1 does not.
+If you previously pasted an earlier draft of these files, replace that draft with the current files. v1 flattened two-space indents; v1.1 does not. v1.2 changes nothing an author writes: it builds the poem without HTML strings, works under a Content-Security-Policy that blocks inline styles, keeps an empty `poem` fence as written, and ignores inline `code` that merely carries the `language-poem` class.
 
 ### Authoring
 
