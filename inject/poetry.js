@@ -1,4 +1,4 @@
-/* bits-ghost-poetry v1.1 — rewrite Ghost language-poem code cards on the published page. */
+/* bits-ghost-poetry v1.2 — rewrite Ghost language-poem code cards on the published page. */
 (function () {
   "use strict";
 
@@ -7,18 +7,17 @@
   }
 
   var ROOT_SELECTOR = ".gh-content, .post-content, article";
-  var SOURCE_SELECTOR = "pre code.language-poem, pre.language-poem, code.language-poem";
+  /* A poem is block code: Ghost emits <pre><code class="language-poem">, and some themes move the class to <pre>. */
+  var SOURCE_SELECTOR = "pre code.language-poem, pre.language-poem";
 
+  /* The post body roots, outermost only, so a .gh-content inside an article is scanned and observed once. */
   function roots() {
-    return document.querySelectorAll(ROOT_SELECTOR);
-  }
-
-  function escapeText(value) {
-    return String(value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+    var all = Array.prototype.slice.call(document.querySelectorAll(ROOT_SELECTOR));
+    return all.filter(function (root) {
+      return !all.some(function (other) {
+        return other !== root && other.contains(root);
+      });
+    });
   }
 
   /* Count leading whitespace in space-units. Tab = 4 spaces. */
@@ -72,61 +71,72 @@
     return stanzas;
   }
 
-  function render(stanzas) {
-    var html = [];
-    var attrib = "";
+  /* Split off a closing attribution line; return { stanzas, attrib }. Does not change its input. */
+  function splitAttrib(stanzas) {
     var lastStanza;
     var lastLine;
+    var rest;
 
-    if (stanzas.length) {
-      lastStanza = stanzas[stanzas.length - 1];
-      lastLine = lastStanza[lastStanza.length - 1];
-      if (lastStanza.length && isAttrib(lastLine) && (stanzas.length > 1 || lastStanza.length > 1)) {
-        attrib = lastLine.replace(/^\s+/, "");
-        lastStanza.pop();
-        if (!lastStanza.length) {
-          stanzas.pop();
-        }
-      }
+    if (!stanzas.length) {
+      return { stanzas: stanzas, attrib: "" };
     }
+    lastStanza = stanzas[stanzas.length - 1];
+    lastLine = lastStanza[lastStanza.length - 1];
+    if (!isAttrib(lastLine) || (stanzas.length === 1 && lastStanza.length === 1)) {
+      return { stanzas: stanzas, attrib: "" };
+    }
+    rest = stanzas.slice(0, -1);
+    if (lastStanza.length > 1) {
+      rest.push(lastStanza.slice(0, -1));
+    }
+    return { stanzas: rest, attrib: lastLine.replace(/^\s+/, "") };
+  }
 
-    html.push('<div class="poem" data-bits-poem="1">');
-    stanzas.forEach(function (stanza) {
-      html.push('<p class="stanza">');
+  /*
+    Build the poem with DOM calls, never an HTML string: poem text only ever reaches the page as a text node, and
+    the indent is set through the CSSOM, which a Content-Security-Policy without 'unsafe-inline' styles allows.
+  */
+  function render(parts) {
+    var poem = document.createElement("div");
+    poem.className = "poem";
+    poem.setAttribute("data-bits-poem", "1");
+
+    parts.stanzas.forEach(function (stanza) {
+      var p = document.createElement("p");
+      p.className = "stanza";
       stanza.forEach(function (line) {
         var parsed = leadingIndent(line);
-        html.push(
-          '<span class="line" style="--poem-indent: ' +
-            parsed.spaces +
-            'ch">' +
-            escapeText(parsed.text) +
-            "</span>"
-        );
+        var span = document.createElement("span");
+        span.className = "line";
+        span.style.setProperty("--poem-indent", parsed.spaces + "ch");
+        span.textContent = parsed.text;
+        p.appendChild(span);
       });
-      html.push("</p>");
+      poem.appendChild(p);
     });
-    if (attrib) {
-      html.push('<span class="attrib">' + escapeText(attrib) + "</span>");
+
+    if (parts.attrib) {
+      var attrib = document.createElement("span");
+      attrib.className = "attrib";
+      attrib.textContent = parts.attrib;
+      poem.appendChild(attrib);
     }
-    html.push("</div>");
-    return html.join("");
+    return poem;
   }
 
-  function sourceNode(el) {
-    if (el.matches("code") && el.parentElement && el.parentElement.tagName === "PRE") {
-      return el;
-    }
-    if (el.matches("pre")) {
-      return el.querySelector("code") || el;
-    }
-    return el;
+  /* The <pre> that holds a matched node. */
+  function blockOf(el) {
+    return el.tagName === "PRE" ? el : el.closest("pre");
   }
 
-  function replaceable(el) {
-    var pre = el.closest("pre") || (el.tagName === "PRE" ? el : null);
-    if (!pre) {
-      return el;
-    }
+  /* The source text: the inner <code> when there is one, else the <pre>. textContent drops highlighter markup. */
+  function sourceText(pre) {
+    var code = pre.querySelector("code");
+    return (code || pre).textContent || "";
+  }
+
+  /* What the poem replaces: a caption-less code card figure whole, otherwise only the <pre>. */
+  function replaceable(pre) {
     var figure = pre.parentElement;
     if (
       figure &&
@@ -139,30 +149,34 @@
     return pre;
   }
 
-  function convert(el) {
-    var src = sourceNode(el);
-    var target = replaceable(src);
-    if (!target || target.getAttribute("data-bits-poem") === "1") {
+  function convert(pre) {
+    if (!pre.isConnected || pre.closest("[data-bits-poem]")) {
       return;
     }
-    if (target.querySelector && target.querySelector("[data-bits-poem]")) {
+    var parts = splitAttrib(parsePoem(sourceText(pre)));
+    if (!parts.stanzas.length && !parts.attrib) {
+      /* An empty fence: leave the card as written rather than replace it with nothing. */
       return;
     }
-    var markup = render(parsePoem(src.textContent || ""));
-    if (!markup) {
-      return;
-    }
-    target.insertAdjacentHTML("afterend", markup);
-    target.parentNode.removeChild(target);
+    var poem = render(parts);
+    var target = replaceable(pre);
+    target.parentNode.replaceChild(poem, target);
   }
 
   function run() {
     roots().forEach(function (root) {
-      root.querySelectorAll(SOURCE_SELECTOR).forEach(function (el) {
+      var blocks = [];
+      Array.prototype.forEach.call(root.querySelectorAll(SOURCE_SELECTOR), function (el) {
+        var pre = blockOf(el);
+        if (pre && blocks.indexOf(pre) === -1) {
+          blocks.push(pre);
+        }
+      });
+      blocks.forEach(function (pre) {
         try {
-          convert(el);
+          convert(pre);
         } catch (err) {
-          /* leave the original code card in place */
+          /* Fail closed: leave the original code card in place. */
         }
       });
     });

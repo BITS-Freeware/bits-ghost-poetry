@@ -1,6 +1,6 @@
 # Plan: Poetry Fences on a Ghost Site
 
-Status: v1.1 — indent and centering corrected after the first live preview.
+Status: v1.2 — v1.1 (indent and centering corrected after the first live preview) plus the hardening in section 11.
 Site: [coreyjmahler.com](https://coreyjmahler.com/) (Ghost 6.9 as of 2026-09-30).
 Deployment target: Ghost Code Injection, not a theme fork and not a core patch.
 
@@ -91,7 +91,7 @@ Themes may also put `language-poem` on the `<pre>`. The rewriter must accept eit
 
 On `DOMContentLoaded`, and once more on a `MutationObserver` of `.gh-content` if the theme hydrates late:
 
-1. Select `pre code.language-poem, pre.language-poem, code.language-poem` inside the post body (`.gh-content`, with fallbacks `.post-content` and `article`).
+1. Select `pre code.language-poem, pre.language-poem` inside the post body (`.gh-content`, with fallbacks `.post-content` and `article`; when one root sits inside another, only the outer one is scanned and observed). A poem is always block code; an inline `<code class="language-poem">` with no `<pre>` is prose and is left alone. Each `<pre>` is handled once, even when both it and its `<code>` carry the class.
 2. Skip nodes already processed (`data-bits-poem="1"` on the replacement).
 3. Read plain text. Normalize `\r\n` to `\n`. Strip one leading and one trailing newline if Ghost added them.
 4. Split on `\n`. Consecutive blank lines collapse to a single stanza break. Leading/trailing blank lines are dropped.
@@ -108,7 +108,8 @@ On `DOMContentLoaded`, and once more on a `MutationObserver` of `.gh-content` if
 ```
 
 7. Replace the `<pre>` with that `<div>`. If the `<pre>` sits in `figure.kg-code-card` **and** the figure contains only the pre (no caption), replace the whole figure. If a caption exists, replace only the pre and leave the figure/caption.
-8. Escape text when building spans. v1 is text-only inside lines.
+8. Build the poem with DOM calls (`createElement`, `textContent`), never from an HTML string, so poem text can only ever become a text node. Set `--poem-indent` with `style.setProperty`, which a Content-Security-Policy without `'unsafe-inline'` for styles still allows. Lines are text only.
+9. A fence with no verse lines (empty or only blank lines) is left as the original card.
 
 Attribution heuristic (conservative): if the last non-empty line matches `/^\s*(?:—|--|---)\s+\S/` and the poem has at least one prior line, render it as `<span class="attrib">` after the last stanza instead of as a verse line.
 
@@ -133,7 +134,9 @@ Draft rules live in `inject/poetry.css`.
 - Do not query `document` beyond the post content root.
 - Do not touch admin (`/ghost/`).
 - Idempotent. Safe if Code Injection runs twice.
-- Fail closed: if parsing throws, leave the original `<pre>` in place.
+- Fail closed: build the whole poem before touching the page; if anything throws, leave the original `<pre>` in place.
+- No HTML strings: poem text reaches the page only through `textContent`.
+- Tested: `npm test` runs this file, unchanged, against Ghost-shaped markup (see the README).
 
 Draft rewriter lives in `inject/poetry.js`.
 
@@ -141,7 +144,7 @@ Draft rewriter lives in `inject/poetry.js`.
 
 1. Ghost Admin → Settings → Code injection → **Site header**: wrap `inject/poetry.css` in `<style>`.
 2. Same screen → **Site footer**: wrap `inject/poetry.js` in `<script>`.
-3. Replace any earlier v1 paste with v1.1. The old four-space step logic will keep flattening two-space verse if left in place.
+3. Replace any earlier paste with the current files (v1.2). The old four-space step logic will keep flattening two-space verse if left in place.
 4. Publish a draft post that contains only a ` ```poem ` card and one prose paragraph. Confirm the paragraph is unchanged and the card is rewritten.
 5. Confirm a real ` ```javascript ` (or other) code card is **not** rewritten.
 6. Confirm a Markdown card containing a ` ```poem ` fence is rewritten the same way.
@@ -176,9 +179,11 @@ Items 1, 2, 5, 6, and 7, and the transform rules in section 6, are covered by th
 3. Paste JS into Site footer. Confirm the draft poem transforms.
 4. Tune hanging-indent and stanza spacing against the live body font.
 5. Add one real poem to an essay and read it on a phone-width viewport.
-6. Freeze v1.1. Further syntax (`*emphasis*` inside lines, caesura marks, hymn modifiers) waits until a poem needs it.
+6. Freeze v1.1. (v1.2 hardened the rewriter without changing the authoring contract.) Further syntax (`*emphasis*` inside lines, caesura marks, hymn modifiers) waits until a poem needs it.
 
 v1.0 shipped and was checked against the Psalm 38 preview. Failures: two-space indents dropped; leftover spaces left in the text node; Ghost canvas zeroed auto margins so the block did not center. v1.1 addresses those.
+
+v1.2 (security and robustness review, December 2026) changes no authoring rule. It builds the poem from DOM nodes instead of an HTML string, sets the indent through the CSSOM so a strict Content-Security-Policy does not strip it, keeps an empty fence as written, stops treating inline `code.language-poem` in prose as a poem, handles a `<pre>` once when both it and its `<code>` carry the class, and observes nested post roots once.
 
 ## 12. Later, Explicitly Deferred
 
