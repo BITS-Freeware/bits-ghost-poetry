@@ -167,6 +167,8 @@ Reference fixture: the 30 Sep 2026 untitled preview of Psalm 38 (LXX / Coverdale
 
 Newsletter appearance is not an acceptance item.
 
+Items 1, 2, 5, 6, and 7, and the transform rules in section 6, are covered by the automated tests in `test/` (see the README). Items 3 and 4 depend on layout and are still checked by eye on the live site.
+
 ## 11. Work Sequence
 
 1. Confirm live markup for a ` ```poem ` code card on a private draft (Inspect). Adjust selectors in `inject/poetry.js` if the theme diverges from `.language-poem`.

@@ -65,6 +65,25 @@ Publish or preview on the **website**, not in the editor canvas and not in a new
 - Hard-refresh once after saving Code Injection.
 - If the poem block sits hard left instead of centering on its longest line, the theme is winning the margin cascade. See [`PLAN.md`](PLAN.md) section 9.
 
+## Development
+
+The two files in `inject/` stay dependency-free; they are what a site owner pastes. The tests need Node.js 22.22.2 or later and use [jsdom](https://github.com/jsdom/jsdom) to run `inject/poetry.js`, unchanged, against Ghost-shaped post markup, including the Psalm 38 fixture from [`PLAN.md`](PLAN.md) section 10.
+
+```sh
+npm ci
+npm test
+```
+
+The serial comma checker in `.github/scripts/` has its own tests, standard library only:
+
+```sh
+python3 -I -m unittest discover -s .github/scripts -p 'test_*.py'
+```
+
+Both suites run on every pull request (the **Test** workflow). A change to `inject/` comes with a test that shows it.
+
+The tests stop short of a real browser: layout (centering, hanging wraps) is still checked by eye on a draft post, as in PLAN.md section 9.
+
 ## Documents
 
 | File | Role |
@@ -72,6 +91,7 @@ Publish or preview on the **website**, not in the editor canvas and not in a new
 | [`PLAN.md`](PLAN.md) | Goal, non-goals, authoring contract, transform rules, deployment, acceptance |
 | [`inject/poetry.css`](inject/poetry.css) | Published-page styles |
 | [`inject/poetry.js`](inject/poetry.js) | Published-page rewriter |
+| [`test/`](test) | Automated tests for the two `inject/` files |
 | [`LICENSE`](LICENSE) | MIT |
 
 Vendor: Bristlecone IT Services. Repository slug uses the lowercase `bits-` helper bucket.
