@@ -84,6 +84,12 @@ Both suites run on every pull request (the **Test** workflow). A change to `inje
 
 The tests stop short of a real browser: layout (centering, hanging wraps) is still checked by eye on a draft post, as in PLAN.md section 9.
 
+## Web Pages
+
+No public product pages yet. Besides this repository on GitHub, no site has a page for bits-ghost-poetry: the [Bristlecone IT Services Freeware hub](https://bristleconeit.com/freeware/) does not list it (checked 2026-12-24).
+
+When a page is added, list it here, site by site. Then, under the fleet rule in [Documentation page 53](https://github.com/Zyniker13/Documentation/blob/main/cursor-and-bots/53-keeping-websites-current.md), bring every listed page current in the same session that a release or visible change goes public, with release notes taken from that release's `CHANGELOG.md` section.
+
 ## Documents
 
 | File | Role |
